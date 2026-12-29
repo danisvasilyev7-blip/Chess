@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Шахматы 2.0</title>
+<style>
+  :root {
+    --bg: #121417;
+    --panel: #1b1f24;
+    --text: #eef2f6;
+    --muted: #9aa4b2;
+    --accent: #3b82f6;
+    --accent-2: #22c55e;
+    --danger: #ef4444;
+    --light: #e5d4b3;
+    --dark: #7c5838;
+    --sel: rgba(59, 130, 246, 0.55);
+    --move: rgba(34, 197, 94, 0.45);
+    --cap: rgba(239, 68, 68, 0.55);
+    --check: rgba(239, 68, 68, 0.85);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px;
+  }
+  .screen { display: none; width: 100%; max-width: 980px; }
+  .screen.active { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  h1 { margin: 8px 0 0; font-size: 2.2rem; letter-spacing: 0.04em; }
+  .subtitle { color: var(--muted); margin: 0; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; }
+  button {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid #2e353e;
+    border-radius: 10px;
+    padding: 14px 24px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  button:hover { background: #262c34; border-color: var(--accent); transform: translateY(-1px); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #2563eb; }
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid #2a3038;
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.4; }
+  .game-top {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    background: var(--panel);
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1px solid #2a3038;
+  }
+  .clocks { display: flex; gap: 12px; align-items: center; }
+  .clock {
+    background: #101316;
+    border: 1px solid #2d343d;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    min-width: 118px;
+    text-align: center;
+  }
+  .clock.active { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2); }
+  .board-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(10, 56px);
+    grid-template-rows: repeat(8, 56px);
+    border: 3px solid #2d343d;
+    border-radius: 6px;
+    overflow: hidden;
+    user-select: none;
+  }
+  @media (max-width: 640px) {
+    .board {
+      grid-template-columns: repeat(10, 34px);
+      grid-template-rows: repeat(8, 34px);
+    }
+    .cell { font-size: 1.15rem !important; }
+  }
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.95rem;
+    cursor: pointer;
+    position: relative;
+  }
+  .cell.light { background: var(--light); color: #18181b; }
+  .cell.dark { background: var(--dark); color: #18181b; }
+  .cell.w-piece { text-shadow: 0 0 2px #000, 0 1px 2px rgba(0,0,0,0.7); color: #fff; }
+  .cell.b-piece { color: #111827; text-shadow: 0 0 1px rgba(255,255,255,0.4); }
+  .cell.selected { box-shadow: inset 0 0 0 4px var(--accent); }
+  .cell.move::after {
+    content: "";
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent-2);
+    opacity: 0.85;
+  }
+  .cell.capture { box-shadow: inset 0 0 0 4px var(--danger); }
+  .cell.in-check { background: var(--check) !important; }
+  .status { font-weight: 600; min-height: 24px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+
+  <!-- 1. Главный экран -->
+  <section id="screen-home" class="screen active">
+    <h1>ШАХМАТЫ 2.0</h1>
+    <p class="subtitle">Расширенная доска 10×8 • Новые фигуры • Игра против бота</p>
+    <div class="btn-row">
+      <button class="primary" onclick="go('screen-time')">ИГРАТЬ</button>
+      <button onclick="go('screen-pieces')">ФИГУРЫ</button>
+    </div>
+  </section>
+
+  <!-- 2. Выбор времени -->
+  <section id="screen-time" class="screen">
+    <h2>Выбор контроля времени</h2>
+    <div class="btn-row">
+      <button onclick="pickTime(600)">РАПИД (10м)</button>
+      <button onclick="pickTime(180)">БЛИЦ (3м)</button>
+      <button onclick="pickTime(60)">ПУЛЯ (1м)</button>
+    </div>
+    <button onclick="go('screen-home')">Назад</button>
+  </section>
+
+  <!-- 3. Сложности бота -->
+  <section id="screen-diff" class="screen">
+    <h2>Сложности бота</h2>
+    <div class="btn-row">
+      <button onclick="startGame('easy')">ЛЕГКИЙ</button>
+      <button onclick="startGame('medium')">СРЕДНИЙ</button>
+      <button onclick="startGame('hard')">СЛОЖНЫЙ</button>
+    </div>
+    <button onclick="go('screen-time')">Назад</button>
+  </section>
+
+  <!-- 4. Объяснение фигур -->
+  <section id="screen-pieces" class="screen">
+    <h2>Новые и классические фигуры</h2>
+    <div class="card-grid">
+      <div class="card"><h3>♔ Король (K)</h3><p>Классический ход на 1 клетку в любую сторону. Нельзя ставить под шах.</p></div>
+      <div class="card"><h3>♕ Ферзь (Q)</h3><p>Прямые и диагонали на любое число клеток.</p></div>
+      <div class="card"><h3>♖ Ладья (R)</h3><p>Горизонтали и вертикали на любое число клеток.</p></div>
+      <div class="card"><h3>♗ Слон (B)</h3><p>Диагонали на любое число клеток.</p></div>
+      <div class="card"><h3>♘ Конь (N)</h3><p>Прыжок буквой «Г» (2×1), перепрыгивает фигуры.</p></div>
+      <div class="card"><h3>♙ Пешка (P)</h3><p>Вперёд на 1 (с начальной линии — на 2), бьёт по диагонали. На краю — Ферзь.</p></div>
+      <div class="card"><h3>☀ Архиепископ (A)</h3><p>Слон + Конь: диагонали и прыжок буквой «Г».</p></div>
+      <div class="card"><h3>❖ Канцлер (C)</h3><p>Ладья + Конь: прямые линии и прыжок буквой «Г».</p></div>
+      <div class="card"><h3>⚔ Чемпион (M)</h3><p>Прыжок на 2 клетки по прямой (сквозь фигуры) или шаг на 1 по диагонали.</p></div>
+      <div class="card"><h3>♛ Амазонка (Z)</h3><p>Ферзь + Конь: самая сильная фигура, по 1 на сторону.</p></div>
+    </div>
+    <button onclick="go('screen-home')">Назад</button>
+  </section>
+
+  <!-- 5. Игра -->
+  <section id="screen-game" class="screen">
+    <div class="game-top">
+      <div class="clocks">
+        <div id="clock-b" class="clock">Бот: 10:00</div>
+        <div id="clock-w" class="clock active">Вы: 10:00</div>
+      </div>
+      <div id="status" class="status">Ваш ход (Белые)</div>
+      <div class="btn-row" style="margin:0">
+        <button onclick="restartMatch()">Заново</button>
+        <button onclick="exitToMenu()">Меню</button>
+      </div>
+    </div>
+    <div class="board-wrap">
+      <div id="board" class="board"></div>
+    </div>
+  </section>
+
+<script>
+const ROWS = 8, COLS = 10;
+const GLYPHS = {
+  K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
+  A: '☀', C: '❖', M: '⚔', Z: '♛'
+};
+const VALUES = { P: 100, M: 320, N: 320, B: 350, R: 500, A: 780, C: 820, Q: 950, Z: 1220, K: 20000 };
+
+let config = { seconds: 600, diff: 'easy' };
+let state = null;
+let timerId = null;
+
+function go(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function pickTime(sec) {
+  config.seconds = sec;
+  go('screen-diff');
+}
+
+function createInitialBoard() {
+  const b = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  const back = ['R', 'M', 'A', 'C', 'Q', 'K', 'Z', 'C', 'A', 'R'];
+  for (let c = 0; c < COLS; c++) {
+    b[0][c] = { color: 'b', type: back[c] };
+    b[1][c] = { color: 'b', type: 'P' };
+    b[6][c] = { color: 'w', type: 'P' };
+    b[7][c] = { color: 'w', type: back[c] };
+  }
+  return b;
+}
+
+function startGame(diff) {
+  config.diff = diff;
+  state = {
+    board: createInitialBoard(),
+    turn: 'w',
+    selected: null,
+    legalMoves: [],
+    whiteTime: config.seconds,
+    blackTime: config.seconds,
+    gameOver: false,
+    botBusy: false
+  };
+  go('screen-game');
+  renderClocks();
+  renderBoard();
+  startTimer();
+}
+
+function restartMatch() {
+  startGame(config.diff);
+}
+
+function exitToMenu() {
+  clearInterval(timerId);
+  state = null;
+  go('screen-home');
+}
+
+function startTimer() {
+  clearInterval(timerId);
+  timerId = setInterval(() => {
+    if (!state || state.gameOver) return;
+    if (state.turn === 'w') state.whiteTime = Math.max(0, state.whiteTime - 1);
+    else state.blackTime = Math.max(0, state.blackTime - 1);
+    renderClocks();
+    if (state.whiteTime === 0 || state.blackTime === 0) {
+      state.gameOver = true;
+      clearInterval(timerId);
+      setStatus(state.whiteTime === 0 ? 'Время вышло — победил бот' : 'Время бота вышло — вы победили!');
+    }
+  }, 1000);
+}
+
+function fmt(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function renderClocks() {
+  const cw = document.getElementById('clock-w');
+  const cb = document.getElementById('clock-b');
+  cw.textContent = `Вы: ${fmt(state.whiteTime)}`;
+  cb.textContent = `Бот: ${fmt(state.blackTime)}`;
+  cw.classList.toggle('active', state.turn === 'w' && !state.gameOver);
+  cb.classList.toggle('active', state.turn === 'b' && !state.gameOver);
+}
+
+function setStatus(msg) {
+  document.getElementById('status').textContent = msg;
+}
+
+function inBounds(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
+
+function rayMoves(board, r, c, color, dirs) {
+  const res = [];
+  for (const [dr, dc] of dirs) {
+    let nr = r + dr, nc = c + dc;
+    while (inBounds(nr, nc)) {
+      const target = board[nr][nc];
+      if (!target) res.push([nr, nc]);
+      else {
+        if (target.color !== color) res.push([nr, nc]);
+        break;
+      }
+      nr += dr; nc += dc;
+    }
+  }
+  return res;
+}
+
+function jumpMoves(board, r, c, color, offsets) {
+  const res = [];
+  for (const [dr, dc] of offsets) {
+    const nr = r + dr, nc = c + dc;
+    if (inBounds(nr, nc)) {
+      const t = board[nr][nc];
+      if (!t || t.color !== color) res.push([nr, nc]);
+    }
+  }
+  return res;
+}
+
+function pseudoMoves(board, r, c) {
+  const p = board[r][c];
+  if (!p) return [];
+  const ortho = [[1,0],[-1,0],[0,1],[0,-1]];
+  const diag = [[1,1],[1,-1],[-1,1],[-1,-1]];
+  const knight = [[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
+  const king = [...ortho, ...diag];
+
+  switch (p.type) {
+    case 'P': {
+      const dir = p.color === 'w' ? -1 : 1;
+      const start = p.color === 'w' ? 6 : 1;
+      const res = [];
+      if (inBounds(r + dir, c) && !board[r + dir][c]) {
+        res.push([r + dir, c]);
+        if (r === start && !board[r + 2 * dir][c]) res.push([r + 2 * dir, c]);
+      }
+      for (const dc of [-1, 1]) {
+        const nc = c + dc;
+        if (inBounds(r + dir, nc) && board[r + dir][nc] && board[r + dir][nc].color !== p.color) {
+          res.push([r + dir, nc]);
+        }
+      }
+      return res;
+    }
+    case 'R': return rayMoves(board, r, c, p.color, ortho);
+    case 'B': return rayMoves(board, r, c, p.color, diag);
+    case 'Q': return rayMoves(board, r, c, p.color, king);
+    case 'N': return jumpMoves(board, r, c, p.color, knight);
+    case 'K': return jumpMoves(board, r, c, p.color, king);
+    case 'A': return [...rayMoves(board, r, c, p.color, diag), ...jumpMoves(board, r, c, p.color, knight)];
+    case 'C': return [...rayMoves(board, r, c, p.color, ortho), ...jumpMoves(board, r, c, p.color, knight)];
+    case 'Z': return [...rayMoves(board, r, c, p.color, king), ...jumpMoves(board, r, c, p.color, knight)];
+    case 'M': return jumpMoves(board, r, c, p.color, [...diag, [2,0],[-2,0],[0,2],[0,-2]]);
+    default: return [];
+  }
+}
+
+function findKing(board, color) {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const p = board[r][c];
+      if (p && p.color === color && p.type === 'K') return [r, c];
+    }
+  }
+  return null;
+}
+
+function isInCheck(board, color) {
+  const kPos = findKing(board, color);
+  if (!kPos) return true;
+  const [kr, kc] = kPos;
+  const enemy = color === 'w' ? 'b' : 'w';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const p = board[r][c];
+      if (p && p.color === enemy) {
+        const ms = pseudoMoves(board, r, c);
+        if (ms.some(([mr, mc]) => mr === kr && mc === kc)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function applyMove(board, fr, fc, tr, tc) {
+  const copy = board.map(row => row.map(cell => cell ? { ...cell } : null));
+  const piece = copy[fr][fc];
+  copy[tr][tc] = piece;
+  copy[fr][fc] = null;
+  if (piece && piece.type === 'P' && (tr === 0 || tr === ROWS - 1)) {
+    piece.type = 'Q';
+  }
+  return copy;
+}
+
+function legalMovesFor(board, r, c) {
+  const p = board[r][c];
+  if (!p) return [];
+  return pseudoMoves(board, r, c).filter(([tr, tc]) => {
+    const next = applyMove(board, r, c, tr, tc);
+    return !isInCheck(next, p.color);
+  });
+}
+
+function allLegalMoves(board, color) {
+  const moves = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (board[r][c] && board[r][c].color === color) {
+        for (const [tr, tc] of legalMovesFor(board, r, c)) {
+          moves.push({ fr: r, fc: c, tr, tc });
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function renderBoard() {
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+  const wCheck = isInCheck(state.board, 'w');
+  const bCheck = isInCheck(state.board, 'b');
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement('div');
+      cell.className = `cell ${(r + c) % 2 === 0 ? 'light' : 'dark'}`;
+      const p = state.board[r][c];
+      if (p) {
+        cell.textContent = GLYPHS[p.type] || '?';
+        cell.classList.add(p.color === 'w' ? 'w-piece' : 'b-piece');
+        if (p.type === 'K' && ((p.color === 'w' && wCheck) || (p.color === 'b' && bCheck))) {
+          cell.classList.add('in-check');
+        }
+      }
+      if (state.selected && state.selected[0] === r && state.selected[1] === c) {
+        cell.classList.add('selected');
+      }
+      const isTarget = state.legalMoves.some(([mr, mc]) => mr === r && mc === c);
+      if (isTarget) {
+        cell.classList.add(p ? 'capture' : 'move');
+      }
+      cell.onclick = () => onCellClick(r, c);
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+function onCellClick(r, c) {
+  if (!state || state.gameOver || state.botBusy || state.turn !== 'w') return;
+  const target = state.legalMoves.find(([mr, mc]) => mr === r && mc === c);
+  if (target && state.selected) {
+    commitMove(state.selected[0], state.selected[1], r, c);
+    return;
+  }
+  const p = state.board[r][c];
+  if (p && p.color === 'w') {
+    state.selected = [r, c];
+    state.legalMoves = legalMovesFor(state.board, r, c);
+  } else {
+    state.selected = null;
+    state.legalMoves = [];
+  }
+  renderBoard();
+}
+
+function commitMove(fr, fc, tr, tc) {
+  state.board = applyMove(state.board, fr, fc, tr, tc);
+  state.selected = null;
+  state.legalMoves = [];
+  state.turn = state.turn === 'w' ? 'b' : 'w';
+  renderClocks();
+  renderBoard();
+
+  const moves = allLegalMoves(state.board, state.turn);
+  const inChk = isInCheck(state.board, state.turn);
+  if (moves.length === 0) {
+    state.gameOver = true;
+    clearInterval(timerId);
+    if (inChk) setStatus(state.turn === 'b' ? 'МАТ! Вы победили!' : 'МАТ! Бот победил.');
+    else setStatus('ПАТ! Ничья.');
+    return;
+  }
+  if (state.turn === 'b') {
+    setStatus(inChk ? 'ШАХ боту! Бот думает...' : 'Ход бота...');
+    state.botBusy = true;
+    setTimeout(botMove, 220);
+  } else {
+    setStatus(inChk ? 'ШАХ вашему королю! Ваш ход' : 'Ваш ход (Белые)');
+  }
+}
+
+function evaluateBoard(board) {
+  let score = 0;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const p = board[r][c];
+      if (!p) continue;
+      const v = VALUES[p.type] || 100;
+      score += p.color === 'b' ? v : -v;
+    }
+  }
+  return score;
+}
+
+function minimax(board, depth, alpha, beta, isMax) {
+  const color = isMax ? 'b' : 'w';
+  const moves = allLegalMoves(board, color);
+  if (moves.length === 0) {
+    if (isInCheck(board, color)) return isMax ? -50000 - depth : 50000 + depth;
+    return 0;
+  }
+  if (depth === 0) return evaluateBoard(board);
+
+  if (isMax) {
+    let best = -Infinity;
+    for (const m of moves) {
+      const val = minimax(applyMove(board, m.fr, m.fc, m.tr, m.tc), depth - 1, alpha, beta, false);
+      if (val > best) best = val;
+      if (best > alpha) alpha = best;
+      if (beta <= alpha) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (const m of moves) {
+      const val = minimax(applyMove(board, m.fr, m.fc, m.tr, m.tc), depth - 1, alpha, beta, true);
+      if (val < best) best = val;
+      if (best < beta) beta = best;
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+}
+
+function botMove() {
+  const moves = allLegalMoves(state.board, 'b');
+  if (!moves.length) { state.botBusy = false; return; }
+
+  let chosen = moves[Math.floor(Math.random() * moves.length)];
+  if (config.diff === 'medium') {
+    let bestScore = -Infinity;
+    for (const m of moves) {
+      const cap = state.board[m.tr][m.tc];
+      const s = (cap ? VALUES[cap.type] : 0) + Math.random() * 40;
+      if (s > bestScore) { bestScore = s; chosen = m; }
+    }
+  } else if (config.diff === 'hard') {
+    let bestScore = -Infinity;
+    for (const m of moves) {
+      const s = minimax(applyMove(state.board, m.fr, m.fc, m.tr, m.tc), 1, -Infinity, Infinity, false);
+      if (s > bestScore) { bestScore = s; chosen = m; }
+    }
+  }
+
+  state.botBusy = false;
+  commitMove(chosen.fr, chosen.fc, chosen.tr, chosen.tc);
+}
+</script>
+</body>
+</html>
